@@ -87,3 +87,60 @@ FROM customer
 GROUP BY age_group
 ORDER BY total_revenue desc;
 
+
+-- Q11. Which season and category combination drives the highest revenue?
+SELECT season, category,
+       ROUND(SUM(purchase_amount), 2) AS total_revenue,
+       RANK() OVER (PARTITION BY season ORDER BY SUM(purchase_amount) DESC) AS revenue_rank
+FROM customer
+GROUP BY season, category
+ORDER BY season, revenue_rank;
+
+-- Q12. Identify churn-risk customers: no discount, low rating, no subscription.
+SELECT customer_id, purchase_amount,
+       review_rating, previous_purchases
+FROM customer
+WHERE discount_applied = 'No'
+  AND subscription_status = 'No'
+  AND review_rating < 3
+ORDER BY review_rating ASC, previous_purchases DESC
+LIMIT 20;
+
+-- Q13. Profile the top 10% highest-spending customers.
+WITH spend_percentile AS (
+  SELECT customer_id, gender, age, location,
+         purchase_amount, previous_purchases,
+         NTILE(10) OVER (ORDER BY purchase_amount DESC) AS spend_decile
+  FROM customer
+)
+SELECT customer_id, gender, age, location,
+       purchase_amount, previous_purchases
+FROM spend_percentile
+WHERE spend_decile = 1
+ORDER BY purchase_amount DESC;
+
+-- Q14. What payment method does each age group prefer?
+WITH payment_counts AS (
+  SELECT age_group, payment_method,
+         COUNT(*) AS usage_count,
+         ROW_NUMBER() OVER (
+           PARTITION BY age_group
+           ORDER BY COUNT(*) DESC
+         ) AS rn
+  FROM customer
+  GROUP BY age_group, payment_method
+)
+SELECT age_group, payment_method AS preferred_payment, usage_count
+FROM payment_counts
+WHERE rn = 1
+ORDER BY age_group;
+
+-- Q15. Rank states by total revenue and show their avg order value.
+SELECT location AS state,
+       COUNT(customer_id) AS total_orders,
+       ROUND(SUM(purchase_amount), 2) AS total_revenue,
+       ROUND(AVG(purchase_amount), 2) AS avg_order_value,
+       RANK() OVER (ORDER BY SUM(purchase_amount) DESC) AS revenue_rank
+FROM customer
+GROUP BY location
+ORDER BY revenue_rank;
